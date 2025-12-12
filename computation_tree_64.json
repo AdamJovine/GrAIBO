@@ -1,0 +1,1023 @@
+{
+  "num_params": 64,
+  "root": {
+    "node_type": "op",
+    "op": "mod",
+    "left": {
+      "node_type": "op",
+      "op": "mul",
+      "left": {
+        "node_type": "op",
+        "op": "sub",
+        "left": {
+          "node_type": "op",
+          "op": "sub",
+          "left": {
+            "node_type": "op",
+            "op": "sub",
+            "left": {
+              "node_type": "op",
+              "op": "sub",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 57
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 31
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 28
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 30
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 48
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 52
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 11
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 47
+                }
+              }
+            }
+          },
+          "right": {
+            "node_type": "op",
+            "op": "mul",
+            "left": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 23
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 53
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 2
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 13
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 51
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 42
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 20
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 14
+                }
+              }
+            }
+          }
+        },
+        "right": {
+          "node_type": "op",
+          "op": "sub",
+          "left": {
+            "node_type": "op",
+            "op": "add",
+            "left": {
+              "node_type": "op",
+              "op": "mod",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 45
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 5
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 34
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 16
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 56
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 39
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 29
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 26
+                }
+              }
+            }
+          },
+          "right": {
+            "node_type": "op",
+            "op": "add",
+            "left": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 32
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 55
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 43
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 19
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mod",
+              "left": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 50
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 22
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 37
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 40
+                }
+              }
+            }
+          }
+        }
+      },
+      "right": {
+        "node_type": "op",
+        "op": "sub",
+        "left": {
+          "node_type": "op",
+          "op": "sub",
+          "left": {
+            "node_type": "op",
+            "op": "mod",
+            "left": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 44
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 62
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 18
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 7
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "sub",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 12
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 58
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 63
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 6
+                }
+              }
+            }
+          },
+          "right": {
+            "node_type": "op",
+            "op": "sub",
+            "left": {
+              "node_type": "op",
+              "op": "sub",
+              "left": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 46
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 38
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 49
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 61
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 24
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 4
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 27
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 54
+                }
+              }
+            }
+          }
+        },
+        "right": {
+          "node_type": "op",
+          "op": "mod",
+          "left": {
+            "node_type": "op",
+            "op": "mod",
+            "left": {
+              "node_type": "op",
+              "op": "sub",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 41
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 60
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 25
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 10
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "sub",
+              "left": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 3
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 15
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 9
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 33
+                }
+              }
+            }
+          },
+          "right": {
+            "node_type": "op",
+            "op": "mod",
+            "left": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 35
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 8
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 0
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 17
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mod",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 1
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 59
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 36
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 21
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "right": {
+      "node_type": "op",
+      "op": "mod",
+      "left": {
+        "node_type": "op",
+        "op": "add",
+        "left": {
+          "node_type": "op",
+          "op": "sub",
+          "left": {
+            "node_type": "op",
+            "op": "mul",
+            "left": {
+              "node_type": "op",
+              "op": "sub",
+              "left": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 0
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -1.8046317100524902
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "const",
+                  "value": 0.4734065532684326
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -1.0405700206756592
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mod",
+              "left": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 17
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -0.08198690414428711
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "const",
+                  "value": -0.8171820640563965
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 53
+                }
+              }
+            }
+          },
+          "right": {
+            "node_type": "op",
+            "op": "add",
+            "left": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "const",
+                  "value": 0.9223301410675049
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 9
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "const",
+                  "value": 0.2493147850036621
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": 0.5671656131744385
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "sub",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "const",
+                  "value": 1.7186596393585205
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -0.1391303539276123
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 21
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 24
+                }
+              }
+            }
+          }
+        },
+        "right": {
+          "node_type": "op",
+          "op": "mul",
+          "left": {
+            "node_type": "op",
+            "op": "sub",
+            "left": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "const",
+                  "value": 1.8918204307556152
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 38
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "const",
+                  "value": 0.9944415092468262
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 18
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mod",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 32
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -1.782365322113037
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 62
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 37
+                }
+              }
+            }
+          },
+          "right": {
+            "node_type": "op",
+            "op": "sub",
+            "left": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 31
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 42
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "const",
+                  "value": 0.1899123191833496
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": 1.696669340133667
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 7
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 4
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "const",
+                  "value": 1.4570684432983398
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 56
+                }
+              }
+            }
+          }
+        }
+      },
+      "right": {
+        "node_type": "op",
+        "op": "mul",
+        "left": {
+          "node_type": "op",
+          "op": "mul",
+          "left": {
+            "node_type": "op",
+            "op": "mod",
+            "left": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 60
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 22
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "var",
+                  "index": 46
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 22
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "const",
+                  "value": -1.5800848007202148
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 6
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "const",
+                  "value": -0.28271985054016113
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": 1.780700922012329
+                }
+              }
+            }
+          },
+          "right": {
+            "node_type": "op",
+            "op": "mod",
+            "left": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "const",
+                  "value": -0.5715961456298828
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -1.5538079738616943
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "const",
+                  "value": -0.24390435218811035
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -1.5553197860717773
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mul",
+              "left": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "const",
+                  "value": 1.6354477405548096
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 41
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mul",
+                "left": {
+                  "node_type": "var",
+                  "index": 45
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 0
+                }
+              }
+            }
+          }
+        },
+        "right": {
+          "node_type": "op",
+          "op": "mod",
+          "left": {
+            "node_type": "op",
+            "op": "mul",
+            "left": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "const",
+                  "value": -1.4980597496032715
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": 1.9585661888122559
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 20
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 8
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "add",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 23
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 31
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "const",
+                  "value": -1.4011850357055664
+                },
+                "right": {
+                  "node_type": "var",
+                  "index": 7
+                }
+              }
+            }
+          },
+          "right": {
+            "node_type": "op",
+            "op": "sub",
+            "left": {
+              "node_type": "op",
+              "op": "mod",
+              "left": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "const",
+                  "value": -1.8403353691101074
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": 0.47696733474731445
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "add",
+                "left": {
+                  "node_type": "const",
+                  "value": 0.21051239967346191
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -1.7413380146026611
+                }
+              }
+            },
+            "right": {
+              "node_type": "op",
+              "op": "mod",
+              "left": {
+                "node_type": "op",
+                "op": "mod",
+                "left": {
+                  "node_type": "var",
+                  "index": 9
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -0.8495469093322754
+                }
+              },
+              "right": {
+                "node_type": "op",
+                "op": "sub",
+                "left": {
+                  "node_type": "var",
+                  "index": 23
+                },
+                "right": {
+                  "node_type": "const",
+                  "value": -1.9068212509155273
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

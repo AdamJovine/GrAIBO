@@ -1,154 +1,167 @@
 """
 llm_cluster.py
 
-Utility helpers for requesting the parameter clusters from an OpenAI model.
-Falls back to the previously hard-coded clusters if any part of the API call
-fails. Results are cached to disk so the expensive call is only made once unless
-`force_refresh=True` is provided.
+Instead of using an LLM, we derive parameter "clusters" directly
+from the symbolic computation tree.
+
+For each node in the AST, we compute the set of parameter indices (var nodes)
+that appear in its subtree, including itself if it's a var node.
+
+We output a JSON object mapping a node identifier (e.g. "root",
+"root.left", "root.left.right", etc.) to a list of parameter indices.
+
+Example output:
+
+{
+  "root": [1, 4, 7],
+  "root.left": [1, 4],
+  "root.left.left": [1],
+  "root.right": [7],
+  ...
+}
 """
 
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-from typing import Dict, List, Mapping
-
-try:
-    from openai import OpenAI
-except ImportError:  # pragma: no cover - optional dependency
-    OpenAI = None  # type: ignore
-
+from typing import Dict, List, Any, Set
 
 ClusterMapping = Dict[str, List[int]]
+DEFAULT_NUM_PARAMS = 8
 
 
-DEFAULT_CLUSTERS: ClusterMapping = {
-    "A_demand_congestion": [0, 1, 2, 3],
-    "B_capacity": [4, 5],
-    "C_reliability_penalty": [6, 7],
-    "D_imbalance_stability": [8, 9],
-}
+# ---------------------------------------------------------------------------
+# Helpers to load the tree JSON
+# ---------------------------------------------------------------------------
 
-PROMPT = """You are an energy systems planning expert. We are optimizing 10 \
-normalized parameters, p0..p9, and you must group the parameters into \
-functionally coherent clusters. Every parameter must appear in exactly one \
-cluster, the order of indices must be ascending within each cluster, and \
-clusters must be returned as a JSON object where each key is a short name and \
-each value is an array of parameter indices. Only respond with JSON.
-"""
+def _tree_path(num_params: int) -> Path:
+    """
+    Default location for the computation tree JSON.
+    Filename convention: computation_tree_<num_params>.json
+    """
+    return Path(__file__).resolve().with_name(f"computation_tree_{num_params}.json")
 
 
-class ClusterRetrievalError(RuntimeError):
-    """Raised when the LLM could not be queried and no fallback is allowed."""
-
-
-def _client() -> OpenAI:
-    if OpenAI is None:
-        raise ClusterRetrievalError(
-            "The `openai` package is required to fetch clusters from the API."
+def _load_tree(num_params: int, path: Path | None = None) -> Dict[str, Any]:
+    """
+    Load the nested AST tree JSON for a given num_params.
+    """
+    if path is None:
+        path = _tree_path(num_params)
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Computation tree JSON not found at {path}. "
+            f"Expected a file named computation_tree_{num_params}.json."
         )
-    if not os.getenv("OPENAI_API_KEY"):
-        raise ClusterRetrievalError(
-            "OPENAI_API_KEY must be set to fetch clusters from the API."
+    with path.open("r", encoding="utf-8") as f:
+        tree = json.load(f)
+    # Basic sanity check
+    if tree.get("num_params") != num_params:
+        raise ValueError(
+            f"Tree file {path} reports num_params={tree.get('num_params')}, "
+            f"but {num_params} was requested."
         )
-    return OpenAI()
+    if "root" not in tree:
+        raise ValueError(f"Tree file {path} does not contain a 'root' node.")
+    return tree
 
 
-def _validate_clusters(payload: Mapping[str, object]) -> ClusterMapping:
-    if not isinstance(payload, Mapping):
-        raise ClusterRetrievalError("LLM response must be a JSON object.")
+# ---------------------------------------------------------------------------
+# Traverse AST and compute param sets per node
+# ---------------------------------------------------------------------------
 
-    parsed: ClusterMapping = {}
-    for key, value in payload.items():
-        if not isinstance(key, str):
-            raise ClusterRetrievalError("Cluster names must be strings.")
-        if not isinstance(value, list) or not value:
-            raise ClusterRetrievalError(
-                f"Cluster '{key}' must be a non-empty list of indices."
-            )
-        try:
-            parsed[key] = [int(v) for v in value]
-        except (TypeError, ValueError) as exc:
-            raise ClusterRetrievalError(
-                f"Cluster '{key}' indices must be integers."
-            ) from exc
-    return parsed
+def _collect_params_per_node(
+    node: Dict[str, Any],
+    node_id: str,
+    out: Dict[str, List[int]],
+) -> Set[int]:
+    """
+    Recursively compute the set of parameter indices used in the subtree
+    rooted at `node`, and store it in `out[node_id]` as a sorted list.
+
+    Node format:
+
+      - Variable leaf:
+        { "node_type": "var", "index": <int> }
+
+      - Constant leaf:
+        { "node_type": "const", "value": <float> }
+
+      - Op node:
+        {
+          "node_type": "op",
+          "op": "add" | "sub" | "mul" | "mod",
+          "left":  <node>,
+          "right": <node>
+        }
+    """
+    node_type = node.get("node_type")
+
+    if node_type == "var":
+        idx = int(node["index"])
+        params_here = {idx}
+
+    elif node_type == "const":
+        params_here = set()
+
+    elif node_type == "op":
+        # Recurse on children with extended node_id paths
+        left_params = _collect_params_per_node(node["left"], f"{node_id}.left", out)
+        right_params = _collect_params_per_node(node["right"], f"{node_id}.right", out)
+        params_here = left_params | right_params
+
+    else:
+        raise ValueError(f"Unknown node_type: {node_type}")
+
+    # Store sorted list for this node
+    out[node_id] = sorted(params_here)
+    return params_here
 
 
-def _parse_clusters(raw_text: str) -> ClusterMapping:
-    try:
-        payload = json.loads(raw_text)
-    except json.JSONDecodeError as exc:
-        raise ClusterRetrievalError(f"LLM response was not valid JSON: {exc}") from exc
-
-    return _validate_clusters(payload)
-
-
-def _call_openai(model: str, prompt: str) -> ClusterMapping:
-    client = _client()
-    response = client.chat.completions.create(
-        model=model,
-        messages=[
-            {
-                "role": "system",
-                "content": "You convert natural language descriptions into JSON clusters.",
-            },
-            {"role": "user", "content": prompt},
-        ],
-        temperature=0.1,
-    )
-    content = response.choices[0].message.content
-    if not content:
-        raise ClusterRetrievalError("LLM response was empty.")
-    return _parse_clusters(content)
-
-
-def _default_cache_path() -> Path:
-    return Path(__file__).with_suffix(".cache.json")
-
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
 
 def get_clusters(
     *,
-    model: str = "gpt-4o-mini",
-    prompt: str = PROMPT,
-    cache_path: Path | None = None,
-    force_refresh: bool = False,
-    fallback_to_default: bool = True,
+    num_params: int = DEFAULT_NUM_PARAMS,
+    tree_path: Path | None = None,
 ) -> ClusterMapping:
     """
-    Retrieve clusters via the OpenAI API, cache the JSON, and optionally fall
-    back to DEFAULT_CLUSTERS. Intended to run once at import time.
+    Derive per-node parameter lists directly from the computation tree JSON.
+
+    For each node in the AST, we compute which parameter indices (0..num_params-1)
+    appear in its subtree. The result is a mapping:
+
+        node_id (str) -> sorted list of parameter indices
+
+    Node IDs are strings of the form:
+        "root"
+        "root.left"
+        "root.right"
+        "root.left.left"
+        ...
+
+    Note:
+      - This is *not* clustering in the graph-theoretic sense; it's a
+        per-node dependency summary.
+      - Parameters that never appear in the tree will simply not appear
+        in any of the lists (they do still exist as params; the tree just
+        doesn't depend on them).
     """
-    cache_file = cache_path or _default_cache_path()
+    tree = _load_tree(num_params, path=tree_path)
+    root = tree["root"]
 
-    if not force_refresh and cache_file.exists():
-        try:
-            with cache_file.open("r", encoding="utf-8") as fh:
-                cached = json.load(fh)
-            return _validate_clusters(cached)
-        except OSError:
-            pass
-        except ClusterRetrievalError:
-            pass
+    out: ClusterMapping = {}
+    _collect_params_per_node(root, "root", out)
+    return out
 
-    try:
-        clusters = _call_openai(model, prompt)
-    except ClusterRetrievalError:
-        if fallback_to_default:
-            clusters = DEFAULT_CLUSTERS
-        else:
-            raise
-    else:
-        try:
-            cache_file.write_text(json.dumps(clusters, indent=2), encoding="utf-8")
-        except OSError:
-            # Cache failures should not block downstream execution
-            pass
 
-    return clusters
-
+# ---------------------------------------------------------------------------
+# CLI / debug usage
+# ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    clusters = get_clusters()
-    print(json.dumps(clusters, indent=2))
+    # Main block intentionally left empty to avoid side effects on import.
+    pass

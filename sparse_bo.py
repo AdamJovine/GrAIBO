@@ -178,20 +178,42 @@ def saasbo_optimize(
     return best_x, best_val.item(), X_train, Y_train, best_vals
 
 
-def plot_best_values(best_vals):
+def plot_best_values(best_vals, d: int = 10, save_path: str | None = None, show: bool = True):
     iters = list(range(len(best_vals)))
     plt.figure(figsize=(8, 4))
     plt.plot(iters, best_vals, marker="o")
     plt.xlabel("BO iteration")
     plt.ylabel("Best final_value so far")
-    plt.title("Sparse BO (SAAS) – best objective vs iteration")
+    plt.title(f"Sparse BO (SAAS) – best objective vs iteration (d={d})")
     plt.grid(True)
     plt.tight_layout()
-    plt.show()
+    if save_path:
+        plt.savefig(save_path, dpi=150)
+        plt.close()
+    elif show:
+        plt.show()
 
 
 if __name__ == "__main__":
-    best_x, best_val, X_data, Y_data, best_vals = saasbo_optimize()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run sparse BO on toy_sim.")
+    parser.add_argument("--dim", type=int, default=10, help="Dimensionality of the search space.")
+    parser.add_argument("--n-init", type=int, default=32, help="Initial Sobol samples.")
+    parser.add_argument("--n-batches", type=int, default=10, help="Number of BO batches.")
+    parser.add_argument("--batch-size", type=int, default=5, help="Queries per batch.")
+    parser.add_argument("--save-plot", action="store_true", help="Save plot to PNG instead of showing it.")
+    args = parser.parse_args()
+
+    best_x, best_val, X_data, Y_data, best_vals = saasbo_optimize(
+        d=args.dim,
+        n_init=args.n_init,
+        n_batches=args.n_batches,
+        batch_size=args.batch_size,
+    )
     print("\nFinal best value:", best_val)
     print("Best params:", best_x.tolist())
-    plot_best_values(best_vals)
+    save_path = f"sparse_bo_d{args.dim}.png" if args.save_plot else None
+    plot_best_values(best_vals, d=args.dim, save_path=save_path, show=not args.save_plot)
+    if save_path:
+        print(f"Saved plot to {save_path}")

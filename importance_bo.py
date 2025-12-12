@@ -10,25 +10,31 @@ Requirements:
     pip install torch botorch gpytorch matplotlib
 """
 
+import json
 import random
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import torch
-import matplotlib.pyplot as plt
+try:
+    import matplotlib.pyplot as plt
+except Exception:  # pragma: no cover - optional dependency for plotting only
+    plt = None
 
-from botorch.models import SingleTaskGP, SaasFullyBayesianSingleTaskGP
-from botorch.models.transforms import Standardize
-from botorch.fit import fit_gpytorch_mll, fit_fully_bayesian_model_nuts
-from gpytorch.mlls import ExactMarginalLogLikelihood
-from gpytorch.kernels import ScaleKernel, RBFKernel
+from botorch.models import SaasFullyBayesianSingleTaskGP
+from botorch.fit import fit_fully_bayesian_model_nuts
 
 from botorch.utils.sampling import draw_sobol_samples
 from botorch.acquisition.logei import qLogExpectedImprovement
 from botorch.sampling.normal import SobolQMCNormalSampler
 from botorch.optim import optimize_acqf
 
-from llm_cluster import get_clusters
-from utility_sim import toy_sim  # <-- your toy simulation
+from llm_bo import (
+    compute_importances,
+    get_cluster_mapping,
+    get_prior_network,
+    get_prior_scores,
+)
+from utility_sim import  toy_sim  # <-- your toy simulation
 
 torch.set_default_dtype(torch.double)
 device = torch.device("cpu")
@@ -37,8 +43,93 @@ device = torch.device("cpu")
 # -----------------------------
 # 1. Parameter clusters
 # -----------------------------
+NUM_PARAMS = 128
+CLUSTERS = get_cluster_mapping()
+# Preferred baseline per parameter (updated using LLM prior signs)
+PREFERRED_BASELINE = torch.full((NUM_PARAMS,), 0.5, dtype=torch.double)
 
-CLUSTERS = get_clusters()
+
+def _scores_from_prior_network(prior_network) -> torch.Tensor:
+    """
+    Combine edge probabilities in the prior network into per-parameter scores.
+
+    For each param -> intermediate edge, multiply by the strongest
+    intermediate -> objective edge; take the max over intermediates and
+    normalize to a maximum of 1.0.
+    """
+    num_params = len(getattr(prior_network, "params", []) or [])
+    if num_params == 0:
+        return torch.zeros(NUM_PARAMS, dtype=torch.double)
+
+    param_to_intermediate = prior_network.param_to_intermediate_matrix()
+    intermediate_to_objective = prior_network.intermediate_to_objective_matrix()
+    intermediates = list(getattr(prior_network, "intermediates", []) or [])
+    objectives = list(getattr(prior_network, "objectives", []) or [])
+
+    scores = torch.zeros(num_params, dtype=torch.double)
+    for p_idx in range(num_params):
+        best = 0.0
+        for h_name in intermediates:
+            p_probs = param_to_intermediate.get(h_name)
+            if not p_probs:
+                continue
+            p_prob = float(p_probs[p_idx])
+            if p_prob <= 0:
+                continue
+            # strongest link from this intermediate to any objective
+            obj_prob = 0.0
+            h_idx = intermediates.index(h_name)
+            for obj in objectives:
+                obj_probs = intermediate_to_objective.get(obj)
+                if not obj_probs:
+                    continue
+                obj_prob = max(obj_prob, float(obj_probs[h_idx]))
+            combined = p_prob * obj_prob if obj_prob > 0 else p_prob
+            if combined > best:
+                best = combined
+        scores[p_idx] = best
+
+    if scores.numel() and scores.max().item() > 0:
+        scores = scores / scores.max()
+    return scores
+
+
+def _preferred_value_from_edge(edge) -> float:
+    """Map LLM sign to a preferred value in [0,1]."""
+    sign = getattr(edge, "sign", "unknown") or "unknown"
+    monot = getattr(edge, "monotonicity", "unknown") or "unknown"
+    if sign == "negative" and monot != "non_monotonic":
+        return 0.15
+    if sign == "positive" and monot != "non_monotonic":
+        return 0.85
+    return 0.5
+
+
+def _update_preferred_baseline(prior_network) -> None:
+    """Set PREFERRED_BASELINE based on LLM prior edge signs."""
+    global PREFERRED_BASELINE
+    if prior_network is None:
+        PREFERRED_BASELINE = torch.full((NUM_PARAMS,), 0.5, dtype=torch.double)
+        return
+    target_len = NUM_PARAMS
+    base: List[float] = []
+    score_name = prior_network.intermediates[0] if prior_network.intermediates else None
+    for i in range(target_len):
+        pname = prior_network.params[i] if i < len(prior_network.params) else None
+        edge = prior_network.find_edge(pname, score_name) if (pname and score_name) else None
+        base.append(_preferred_value_from_edge(edge) if edge else 0.5)
+    PREFERRED_BASELINE = torch.tensor(base, dtype=torch.double)
+
+
+def _print_preferred_baseline() -> None:
+    """Log a concise summary of the preferred baseline."""
+    pos = (PREFERRED_BASELINE > 0.66).sum().item()
+    neg = (PREFERRED_BASELINE < 0.34).sum().item()
+    neutral = NUM_PARAMS - pos - neg
+    print(
+        f"Preferred baseline from LLM prior: pos={pos}, neg={neg}, neutral={neutral}. "
+        f"Examples (first 8): {[round(v, 2) for v in PREFERRED_BASELINE[:8].tolist()]}"
+    )
 
 
 # -----------------------------
@@ -84,17 +175,17 @@ def cluster_design(
 
 def run_experiments_per_cluster(
     n_per_cluster: int = 32,
-    baseline_val: float = 0.5,
+    baseline_vec: torch.Tensor | None = None,
 ) -> Tuple[torch.Tensor, Dict[str, torch.Tensor], torch.Tensor]:
     """
     For each cluster, run a small LHS where only that cluster varies.
 
     Returns:
-        X_all: (N, 10)
+        X_all: (N, NUM_PARAMS)
         H_all: dict name -> (N, 1) tensor
         Y_all: (N, 1)
     """
-    baseline = torch.full((10,), baseline_val, dtype=torch.double)
+    baseline = baseline_vec if baseline_vec is not None else PREFERRED_BASELINE
     X_list = []
     H_list = []
     Y_list = []
@@ -110,79 +201,43 @@ def run_experiments_per_cluster(
     X_all = torch.stack(X_list, dim=0)
     Y_all = torch.tensor(Y_list, dtype=torch.double).unsqueeze(-1)
 
-    all_keys = sorted(H_list[0].keys())
+    def _extract_scalar(value) -> Optional[float]:
+        if isinstance(value, (int, float)):
+            return float(value)
+        if isinstance(value, torch.Tensor):
+            if value.numel() == 1:
+                return float(value.item())
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
     H_all: Dict[str, torch.Tensor] = {}
-    for k in all_keys:
-        H_all[k] = torch.tensor(
-            [h[k] for h in H_list], dtype=torch.double
-        ).unsqueeze(-1)
+    skipped_keys: List[str] = []
+    for k in sorted(H_list[0].keys()):
+        vals: List[float] = []
+        valid = True
+        for h in H_list:
+            scalar = _extract_scalar(h[k])
+            if scalar is None:
+                valid = False
+                break
+            vals.append(scalar)
+        if not valid:
+            skipped_keys.append(k)
+            continue
+        H_all[k] = torch.tensor(vals, dtype=torch.double).unsqueeze(-1)
+
+    if skipped_keys:
+        print("Skipped non-scalar intermediates:", ", ".join(skipped_keys))
 
     return X_all, H_all, Y_all
 
 
 # -----------------------------
-# 4. ARD GPs & importance
+# 4. Importance classification helpers
 # -----------------------------
-
-def fit_gp_ard(X: torch.Tensor, y: torch.Tensor) -> SingleTaskGP:
-    """Fit an ARD GP to one scalar output."""
-    ard_num_dims = X.shape[-1]
-    covar_module = ScaleKernel(RBFKernel(ard_num_dims=ard_num_dims))
-    model = SingleTaskGP(
-        X,
-        y,
-        covar_module=covar_module,
-        outcome_transform=Standardize(m=1),
-    )
-    mll = ExactMarginalLogLikelihood(model.likelihood, model)
-    fit_gpytorch_mll(mll)
-    return model
-
-
-def extract_importance_from_gp(model: SingleTaskGP) -> torch.Tensor:
-    """
-    Importance ~ 1 / lengthscale, normalized to [0,1].
-    """
-    covar_module = model.covar_module
-    base_kernel = getattr(covar_module, "base_kernel", covar_module)
-    if not hasattr(base_kernel, "lengthscale"):
-        raise AttributeError("Kernel does not expose lengthscale for importance extraction.")
-    ls = base_kernel.lengthscale.detach().view(-1)
-    ls = torch.clamp(ls, min=1e-4)
-    imp = 1.0 / ls
-    imp = imp / imp.max()
-    return imp
-
-
-def compute_importances(
-    X: torch.Tensor,
-    H: Dict[str, torch.Tensor],
-    Y: torch.Tensor,
-) -> Tuple[Dict[str, torch.Tensor], torch.Tensor]:
-    """
-    Fit GPs for each intermediate & final, return per-output and global importance.
-
-    Global importance = max across outputs.
-    """
-    per_output_importance: Dict[str, torch.Tensor] = {}
-
-    for name, h_vals in H.items():
-        model = fit_gp_ard(X, h_vals)
-        imp = extract_importance_from_gp(model)
-        per_output_importance[name] = imp
-
-    model_final = fit_gp_ard(X, Y)
-    imp_final = extract_importance_from_gp(model_final)
-    per_output_importance["final"] = imp_final
-
-    D = X.shape[1]
-    global_imp = torch.zeros(D, dtype=torch.double)
-    for d in range(D):
-        vals = [per_output_importance[o][d].item() for o in per_output_importance]
-        global_imp[d] = max(vals)
-
-    return per_output_importance, global_imp
-
 
 def classify_importance(
     global_imp: torch.Tensor,
@@ -197,10 +252,32 @@ def classify_importance(
 def get_important_parameters(
     n_per_cluster: int = 32,
     importance_threshold: float = 0.3,
+    prior_weight: float = 0.3,
 ) -> Tuple[List[int], torch.Tensor]:
     """
     Run the composite experiment, compute importances, and return important indices.
     """
+    prior_network = get_prior_network()
+    if prior_network is not None:
+        prior_scores = _scores_from_prior_network(prior_network)
+    else:
+        prior_scores = get_prior_scores()
+        if prior_scores is not None and not isinstance(prior_scores, torch.Tensor):
+            prior_scores = torch.tensor(prior_scores, dtype=torch.double)
+
+    if prior_network is not None:
+        print(
+            f"LLM structural prior graph: "
+            f"{len(prior_network.params)} params, "
+            f"{len(prior_network.intermediates)} intermediates, "
+            f"{len(prior_network.objectives)} objectives, "
+            f"{len(prior_network.edges)} edges."
+        )
+        _update_preferred_baseline(prior_network)
+        _print_preferred_baseline()
+    else:
+        _update_preferred_baseline(None)
+
     X0, H0, Y0 = run_experiments_per_cluster(n_per_cluster=n_per_cluster)
     per_out_imp, global_imp = compute_importances(X0, H0, Y0)
 
@@ -209,19 +286,37 @@ def get_important_parameters(
         vals = ", ".join(f"{v:.2f}" for v in imp.tolist())
         print(f"  {name:12s}: [{vals}]")
 
-    print("\nGlobal importance:", ["%.2f" % v for v in global_imp.tolist()])
+    print("\nGP-derived global importance:", ["%.2f" % v for v in global_imp.tolist()])
 
-    flags = classify_importance(global_imp, threshold=importance_threshold)
+    blended_imp = global_imp
+    if prior_scores is not None:
+        if prior_scores.numel() != global_imp.numel():
+            print(
+                "Warning: LLM prior dimension mismatch; ignoring structural prior."
+            )
+        else:
+            prior_scores = prior_scores.to(global_imp)
+            print(
+                "LLM prior importance (normalized):",
+                ["%.2f" % v for v in prior_scores.tolist()],
+            )
+            blended_imp = (1.0 - prior_weight) * global_imp + prior_weight * prior_scores
+            print(
+                "Combined importance:",
+                ["%.2f" % v for v in blended_imp.tolist()],
+            )
+
+    flags = classify_importance(blended_imp, threshold=importance_threshold)
     important_indices = [i for i, flag in enumerate(flags) if flag]
 
     # Safety: if none classified important, fall back to all dims
     if not important_indices:
-        important_indices = list(range(10))
+        important_indices = list(range(NUM_PARAMS))
 
     print(f"\nImportant parameter indices (threshold={importance_threshold}):",
           important_indices)
 
-    return important_indices, global_imp
+    return important_indices, blended_imp
 
 
 # -----------------------------
@@ -231,15 +326,18 @@ def get_important_parameters(
 def expand_to_full(
     Z: torch.Tensor,
     active_indices: List[int],
-    baseline_val: float = 0.5,
-    D: int = 10,
+    baseline_vec: torch.Tensor | None = None,
+    D: int = NUM_PARAMS,
 ) -> torch.Tensor:
     """
-    Map (n, k) active-dim points to (n, D) full space, fixing inactive dims at baseline_val.
+    Map (n, k) active-dim points to (n, D) full space, fixing inactive dims at baseline.
     """
     n, k = Z.shape
     assert k == len(active_indices)
-    X = torch.full((n, D), baseline_val, dtype=torch.double)
+    baseline = baseline_vec if baseline_vec is not None else PREFERRED_BASELINE
+    if baseline.numel() != D:
+        raise ValueError(f"Baseline dimension mismatch: expected {D}, got {baseline.numel()}")
+    X = baseline.repeat(n, 1)
     for j, idx in enumerate(active_indices):
         X[:, idx] = Z[:, j]
     return X
@@ -248,14 +346,14 @@ def expand_to_full(
 def eval_objective_active(
     Z: torch.Tensor,
     active_indices: List[int],
-    baseline_val: float = 0.5,
+    baseline_vec: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """
     Evaluate toy_sim at points Z in active space, mapping to full 10D.
 
     Returns: (n, 1) tensor
     """
-    X_full = expand_to_full(Z, active_indices, baseline_val=baseline_val, D=10)
+    X_full = expand_to_full(Z, active_indices, baseline_vec=baseline_vec, D=NUM_PARAMS)
     vals = []
     for row in X_full:
         y = toy_sim(list(row.detach().cpu().numpy()))
@@ -276,6 +374,17 @@ def generate_initial_data_active(
         [torch.zeros(k, dtype=torch.double), torch.ones(k, dtype=torch.double)]
     )
     Z_init = draw_sobol_samples(bounds=bounds, n=1, q=n_init).squeeze(0)
+
+    def _bias_toward_baseline(Z: torch.Tensor) -> torch.Tensor:
+        baseline = PREFERRED_BASELINE[active_indices]
+        strength = 0.6  # 0=no bias, 1=collapse to baseline
+        return torch.clamp(baseline + (Z - 0.5) * strength, 0.0, 1.0)
+
+    Z_init = _bias_toward_baseline(Z_init)
+    # Ensure at least one anchor at the preferred baseline
+    baseline_row = PREFERRED_BASELINE[active_indices].unsqueeze(0)
+    Z_init = torch.cat([baseline_row, Z_init], dim=0)
+
     Y_init = eval_objective_active(Z_init, active_indices)
     return Z_init, Y_init
 
@@ -381,16 +490,23 @@ def saasbo_on_important(
 # 6. Plotting
 # -----------------------------
 
-def plot_best_values(best_vals: List[float], title: str = ""):
+def plot_best_values(best_vals: List[float], title: str = "", save_path: str | None = None, show: bool = True):
+    if plt is None:
+        raise ImportError("matplotlib is required for plotting. Install matplotlib to enable plot_best_values.")
     iters = list(range(len(best_vals)))
     plt.figure(figsize=(8, 4))
     plt.plot(iters, best_vals, marker="o")
     plt.xlabel("BO iteration")
     plt.ylabel("Best final_value so far")
-    plt.title(title or "SAASBO on important parameters")
+    default_title = f"SAASBO on important parameters (d={NUM_PARAMS})"
+    plt.title(title or default_title)
     plt.grid(True)
     plt.tight_layout()
-    plt.show()
+    if save_path:
+        plt.savefig(save_path, dpi=150)
+        plt.close()
+    elif show:
+        plt.show()
 
 
 # -----------------------------
@@ -398,6 +514,7 @@ def plot_best_values(best_vals: List[float], title: str = ""):
 # -----------------------------
 
 def main():
+    print("Using LLM clusters:", json.dumps(CLUSTERS, indent=2))
     # Step 1: classify important parameters using composite GP
     important_indices, global_imp = get_important_parameters(
         n_per_cluster=32,

@@ -1,14 +1,13 @@
-import math
-from datetime import datetime
+from typing import Dict, Any, List
 from pathlib import Path
-from typing import Dict
+import json
+import math
 
 import torch
 
-DEFAULT_NUM_PARAMS = 10
-_SPEC_CACHE: Dict[int, Dict[str, torch.Tensor]] = {}
+SpecDict = Dict[str, Any]
 _BASE_SEED = 12345
-_SPEC_LOG_PATH = Path(__file__).with_name("utility_spec_log.txt")
+DEFAULT_NUM_PARAMS = 10  # fallback dimensionality for toy_sim and downstream pipelines
 
 
 def _get_generator(num_params: int) -> torch.Generator:
@@ -17,192 +16,288 @@ def _get_generator(num_params: int) -> torch.Generator:
     return gen
 
 
-def _generate_cross_pairs(
-    num_params: int, num_pairs: int, gen: torch.Generator
-) -> torch.Tensor:
-    pairs = []
-    attempts = 0
-    while len(pairs) < num_pairs and attempts < num_pairs * 5:
-        idx = torch.randint(0, num_params, (2,), generator=gen)
-        if idx[0] == idx[1]:
-            attempts += 1
-            continue
-        pairs.append(idx.tolist())
-    if not pairs:
-        return torch.zeros(0, 2, dtype=torch.long)
-    return torch.tensor(pairs, dtype=torch.long)
+def _sample_op(gen: torch.Generator) -> str:
+    ops = ["add", "sub", "mul", "mod"]
+    idx = int(torch.randint(0, len(ops), (1,), generator=gen).item())
+    return ops[idx]
 
 
-def _generate_function_spec(num_params: int) -> Dict[str, torch.Tensor]:
-    gen = _get_generator(num_params)
+def _sample_const(gen: torch.Generator) -> float:
+    # Random constant in a reasonable range
+    return float(torch.empty(1).uniform_(-2.0, 2.0, generator=gen).item())
 
-    weights_power = 0.4 + 1.2 * torch.rand(num_params, dtype=torch.double, generator=gen)
-    alpha = 0.5 + 1.5 * torch.rand(num_params, dtype=torch.double, generator=gen)
 
-    weights_inverse = 0.3 + torch.rand(num_params, dtype=torch.double, generator=gen)
-    beta = 0.5 + 1.5 * torch.rand(num_params, dtype=torch.double, generator=gen)
+def _sample_var_index(num_params: int, gen: torch.Generator) -> int:
+    return int(torch.randint(0, num_params, (1,), generator=gen).item())
 
-    weights_trig = 0.2 + torch.rand(num_params, dtype=torch.double, generator=gen)
-    freq_choices = torch.tensor([1.0, 3.0, 5.0], dtype=torch.double)
-    freq_idx = torch.randint(0, len(freq_choices), (num_params,), generator=gen)
-    odd_freqs = freq_choices[freq_idx]
 
-    num_pairs = max(1, num_params // 3)
-    cross_pairs = _generate_cross_pairs(num_params, num_pairs, gen)
-    if cross_pairs.numel() > 0:
-        weights_cross = 0.2 + torch.rand(
-            cross_pairs.shape[0], dtype=torch.double, generator=gen
-        )
-        gamma = 0.5 + 1.5 * torch.rand(
-            cross_pairs.shape[0], dtype=torch.double, generator=gen
-        )
-    else:
-        weights_cross = torch.zeros(0, dtype=torch.double)
-        gamma = torch.zeros(0, dtype=torch.double)
+def _count_ops(node: Dict[str, Any]) -> int:
+    """Count how many 'op' nodes are in the AST subtree rooted at `node`."""
+    if node["node_type"] != "op":
+        return 0
+    return 1 + _count_ops(node["left"]) + _count_ops(node["right"])
 
-    total_weight = (
-        weights_power.sum()
-        + weights_inverse.sum()
-        + weights_trig.sum()
-        + weights_cross.sum()
-    )
 
-    spec = {
-        "num_params": num_params,
-        "w_power": weights_power,
-        "alpha": alpha,
-        "w_inverse": weights_inverse,
-        "beta": beta,
-        "w_trig": weights_trig,
-        "odd_freqs": odd_freqs,
-        "w_cross": weights_cross,
-        "gamma": gamma,
-        "cross_pairs": cross_pairs,
-        "total_weight": total_weight,
+def _build_expr_node(
+    num_params: int,
+    gen: torch.Generator,
+    depth: int,
+    unused_params: List[int],
+) -> Dict[str, Any]:
+    """
+    Recursively build an expression tree node.
+
+    Node format (AST-style):
+
+      - Op node:
+        {
+          "node_type": "op",
+          "op": "add" | "sub" | "mul" | "mod",
+          "left":  <node>,
+          "right": <node>
+        }
+
+      - Variable leaf:
+        {
+          "node_type": "var",
+          "index": <int>   # parameter index
+        }
+
+      - Constant leaf:
+        {
+          "node_type": "const",
+          "value": <float>
+        }
+
+    Guarantee: every parameter index 0..num_params-1 is used
+    at least once as a 'var' leaf somewhere in the tree.
+
+    We enforce this by consuming from `unused_params` at leaves
+    until it is empty.
+    """
+    # Base case: leaf node
+    if depth <= 0:
+        # If we still have unused parameters, we MUST create a var leaf
+        if unused_params:
+            idx = unused_params.pop()  # use this param index exactly once
+            return {"node_type": "var", "index": idx}
+        else:
+            # All params used at least once; now we can sample var/const freely
+            if torch.rand(1, generator=gen).item() < 0.5:
+                return {
+                    "node_type": "var",
+                    "index": _sample_var_index(num_params, gen),
+                }
+            else:
+                return {"node_type": "const", "value": _sample_const(gen)}
+
+    # Internal node: build an op combining two sub-expressions
+    op = _sample_op(gen)
+
+    left_node = _build_expr_node(num_params, gen, depth - 1, unused_params)
+    right_node = _build_expr_node(num_params, gen, depth - 1, unused_params)
+
+    return {
+        "node_type": "op",
+        "op": op,
+        "left": left_node,
+        "right": right_node,
     }
-    _log_spec_to_disk(spec)
-    return spec
 
 
-def _get_function_spec(num_params: int) -> Dict[str, torch.Tensor]:
-    if num_params not in _SPEC_CACHE:
-        _SPEC_CACHE[num_params] = _generate_function_spec(num_params)
-    return _SPEC_CACHE[num_params]
-
-
-def _format_tensor(tensor: torch.Tensor) -> str:
-    if tensor.numel() == 0:
-        return "[]"
-    values = ", ".join(f"{float(v):.6f}" for v in tensor.view(-1).tolist())
-    return f"[{values}]"
-
-
-def _log_spec_to_disk(spec: Dict[str, torch.Tensor]) -> None:
+def _build_computation_tree(num_params: int, gen: torch.Generator) -> Dict[str, Any]:
     """
-    Persist the randomly sampled specification so every run has traceability.
+    Build a computation tree as a nested AST.
+
+    We choose the depth as a function of num_params so that the number
+    of *op nodes* is at least num_params, and we ensure that every
+    parameter index 0..num_params-1 appears at least once as a var leaf.
     """
-    lines = [
-        "=" * 72,
-        f"Timestamp: {datetime.utcnow().isoformat()}Z",
-        f"num_params: {spec['num_params']}",
-        f"total_weight: {float(spec['total_weight']):.6f}",
-        f"w_power: {_format_tensor(spec['w_power'])}",
-        f"alpha: {_format_tensor(spec['alpha'])}",
-        f"w_inverse: {_format_tensor(spec['w_inverse'])}",
-        f"beta: {_format_tensor(spec['beta'])}",
-        f"w_trig: {_format_tensor(spec['w_trig'])}",
-        f"odd_freqs: {_format_tensor(spec['odd_freqs'])}",
+    # Initial guess for depth based on num_params:
+    # for a complete binary tree, #ops ≈ 2^d - 1
+    d_min = math.ceil(math.log2(num_params + 1))  # ~so that 2^d - 1 >= num_params
+    depth = max(2, d_min)  # at least 2 for a non-trivial tree
+
+    max_tries = 10
+    best_root = None
+    best_ops = -1
+
+    for _ in range(max_tries):
+        # Start with all parameter indices, shuffled, so usage is random
+        perm = torch.randperm(num_params, generator=gen).tolist()
+        unused_params = perm[:]  # copy
+
+        root = _build_expr_node(num_params, gen, depth=depth, unused_params=unused_params)
+
+        # If some params remain unused, increase depth and retry
+        if unused_params:
+            depth += 1
+            continue
+
+        op_count = _count_ops(root)
+
+        if op_count > best_ops:
+            best_ops = op_count
+            best_root = root
+
+        if op_count >= num_params:
+            break
+
+        depth += 1
+
+    if best_root is None:
+        # Very unlikely, but fallback
+        perm = torch.randperm(num_params, generator=gen).tolist()
+        unused_params = perm[:]
+        best_root = _build_expr_node(num_params, gen, depth=depth, unused_params=unused_params)
+
+    tree = {
+        "num_params": num_params,
+        "root": best_root,
+    }
+    return tree
+
+
+def _save_tree_json(tree: Dict[str, Any], num_params: int) -> Path:
+    """
+    Save the computation tree as a nested JSON file next to this Python file.
+
+    Filename: computation_tree_<num_params>.json
+    """
+    path = Path(__file__).with_name(f"computation_tree_{num_params}.json")
+    with path.open("w", encoding="utf-8") as f:
+        json.dump(tree, f, indent=2)
+    return path
+
+
+# ---------------------------------------------------------------------------
+# Emit executable Python for a tree
+# ---------------------------------------------------------------------------
+
+def _node_to_statements(
+    node: Dict[str, Any],
+    lines: List[str],
+    counter: List[int],
+) -> str:
+    """
+    Recursively convert the AST into imperative Python statements.
+
+    Returns the variable name (or literal) that represents the value of `node`.
+    """
+    node_type = node["node_type"]
+    if node_type == "var":
+        return f"p[{int(node['index'])}]"
+    if node_type == "const":
+        return repr(float(node["value"]))
+    if node_type != "op":
+        raise ValueError(f"Unknown node_type: {node_type}")
+
+    left_expr = _node_to_statements(node["left"], lines, counter)
+    right_expr = _node_to_statements(node["right"], lines, counter)
+
+    var_name = f"t{counter[0]}"
+    counter[0] += 1
+
+    op = node["op"]
+    if op == "add":
+        expr = f"{left_expr} + {right_expr}"
+    elif op == "sub":
+        expr = f"{left_expr} - {right_expr}"
+    elif op == "mul":
+        expr = f"{left_expr} * {right_expr}"
+    elif op == "mod":
+        expr = f"_mod({left_expr}, {right_expr})"
+    else:
+        raise ValueError(f"Unsupported op: {op}")
+
+    lines.append(f"{var_name} = {expr}")
+    return var_name
+
+
+def _tree_to_python_code(tree: Dict[str, Any]) -> str:
+    """Render the computation tree as a self-contained Python module."""
+    num_params = int(tree["num_params"])
+    lines: List[str] = []
+    counter = [0]
+    root_expr = _node_to_statements(tree["root"], lines, counter)
+
+    code_lines = [
+        "# Auto-generated by utility_sim.py; do not edit by hand.",
+        f"# num_params = {num_params}",
+        "",
+        "def evaluate(params):",
+        f"    \"\"\"Evaluate the computation tree with {num_params} parameters.\"\"\"",
+        "    p = list(params)",
+        f"    if len(p) < {num_params}:",
+        f"        raise ValueError(f\"Expected at least {num_params} parameters, got {{len(p)}}.\")",
+        "",
+        "    def _mod(a, b):",
+        "        # Safe modulus that avoids ZeroDivisionError.",
+        "        if b == 0:",
+        "            return 0.0",
+        "        return a % b",
+        "",
     ]
 
-    if spec["cross_pairs"].numel() > 0:
-        lines.append("cross_terms:")
-        for idx, (i, j) in enumerate(spec["cross_pairs"].tolist()):
-            w = float(spec["w_cross"][idx])
-            g = float(spec["gamma"][idx])
-            lines.append(
-                f"  pair {idx:02d}: (i={i}, j={j}), weight={w:.6f}, gamma={g:.6f}"
-            )
-    else:
-        lines.append("cross_terms: []")
-
-    with _SPEC_LOG_PATH.open("a", encoding="utf-8") as fp:
-        fp.write("\n".join(lines) + "\n")
-
-
-def _power_component(params: torch.Tensor, spec: Dict[str, torch.Tensor]) -> torch.Tensor:
-    return torch.dot(spec["w_power"], torch.pow(params, spec["alpha"]))
-
-
-def _inverse_component(params: torch.Tensor, spec: Dict[str, torch.Tensor]) -> torch.Tensor:
-    return torch.dot(
-        spec["w_inverse"],
-        1.0 - torch.pow(1.0 - params, spec["beta"]),
+    if lines:
+        code_lines.extend(f"    {stmt}" for stmt in lines)
+    code_lines.append(f"    return {root_expr}")
+    code_lines.extend(
+        [
+            "",
+            "if __name__ == \"__main__\":",
+            f"    sample = [0.5 for _ in range({num_params})]",
+            "    print(evaluate(sample))",
+            "",
+        ]
     )
 
-
-def _trig_component(params: torch.Tensor, spec: Dict[str, torch.Tensor]) -> torch.Tensor:
-    trig_term = 0.5 * (1.0 - torch.cos(math.pi * spec["odd_freqs"] * params))
-    return torch.dot(spec["w_trig"], trig_term)
+    return "\n".join(code_lines)
 
 
-def _cross_component(params: torch.Tensor, spec: Dict[str, torch.Tensor]) -> torch.Tensor:
-    if spec["cross_pairs"].numel() == 0:
-        return torch.tensor(0.0, dtype=torch.double)
-    terms = []
-    for idx, (i, j) in enumerate(spec["cross_pairs"]):
-        prod = (params[i] * params[j]).clamp(min=0.0, max=1.0)
-        terms.append(spec["w_cross"][idx] * torch.pow(prod, spec["gamma"][idx]))
-    return torch.stack(terms).sum()
-
-
-def _normalize(raw_value: torch.Tensor, spec: Dict[str, torch.Tensor]) -> torch.Tensor:
-    if spec["total_weight"] <= 1e-9:
-        return torch.tensor(0.0, dtype=torch.double)
-    normalized = raw_value / spec["total_weight"]
-    return normalized.clamp(0.0, 1.0) * 10.0
-
-
-def toy_sim(
-    params,
-    num_params: int | None = None,
-    return_intermediates: bool = False,
-):
+def _save_tree_python(tree: Dict[str, Any], num_params: int) -> Path:
     """
-    Random nonlinear simulator whose output is normalized to the [0, 10] range.
+    Save executable Python that evaluates the computation tree.
 
-    Args:
-        params: Iterable of floats in [0, 1].
-        num_params: Optional explicit number of parameters. Defaults to len(params).
-        return_intermediates: If True, returns contributions of each component.
+    Filename: computation_tree_<num_params>_code.py
     """
-    values = list(params)
-    if num_params is None:
-        num_params = len(values)
-    if len(values) != num_params:
-        raise ValueError(
-            f"Expected {num_params} parameters, received {len(values)}."
-        )
+    path = Path(__file__).with_name(f"computation_tree_{num_params}_code.py")
+    code = _tree_to_python_code(tree)
+    path.write_text(code, encoding="utf-8")
+    return path
 
-    spec = _get_function_spec(num_params)
-    param_tensor = torch.tensor(values, dtype=torch.double).clamp(0.0, 1.0)
 
-    comp_power = _power_component(param_tensor, spec)
-    comp_inverse = _inverse_component(param_tensor, spec)
-    comp_trig = _trig_component(param_tensor, spec)
-    comp_cross = _cross_component(param_tensor, spec)
+# ---------------------------------------------------------------------------
+# Simple toy simulator (fallback)
+# ---------------------------------------------------------------------------
 
-    raw_value = comp_power + comp_inverse + comp_trig + comp_cross
-    normalized_value = _normalize(raw_value, spec)
-    result = normalized_value.item()
+def toy_sim(params, return_intermediates: bool = False):
+    """
+    Lightweight fallback simulation over [0,1]^d that returns a single scalar.
 
-    if not return_intermediates:
-        return result
+    If return_intermediates is True, returns (final_value, {"score": score}).
+    """
+    x = torch.as_tensor(params, dtype=torch.double)
+    if x.numel() == 0:
+        raise ValueError("toy_sim expects at least one parameter.")
+    # Smooth, nontrivial function
+    score = torch.sin(2 * math.pi * x).sum() + 0.5 * (x ** 2).sum()
+    final_value = float(score.item())
+    if return_intermediates:
+        return final_value, {"score": final_value}
+    return final_value
 
-    return result, {
-        "power_component": comp_power.item(),
-        "inverse_component": comp_inverse.item(),
-        "trig_component": comp_trig.item(),
-        "cross_component": comp_cross.item(),
-        "raw_value": raw_value.item(),
-        "normalized_value": result,
-    }
+
+if __name__ == "__main__":
+    for n in (8, 36, 64, 128):
+        print(f"\n=== Generating tree for num_params = {n} ===")
+        gen = _get_generator(n)
+        tree = _build_computation_tree(n, gen)
+        out_path = _save_tree_json(tree, n)
+        code_path = _save_tree_python(tree, n)
+
+        # quick sanity info
+        print("Saved to:", out_path)
+        print("Python evaluator:", code_path)
+        print("Tree num_params:", tree["num_params"])
+        print("Root node_type:", tree["root"]["node_type"])

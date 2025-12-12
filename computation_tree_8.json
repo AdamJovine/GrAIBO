@@ -1,0 +1,127 @@
+{
+  "num_params": 8,
+  "root": {
+    "node_type": "op",
+    "op": "mul",
+    "left": {
+      "node_type": "op",
+      "op": "sub",
+      "left": {
+        "node_type": "op",
+        "op": "add",
+        "left": {
+          "node_type": "op",
+          "op": "mod",
+          "left": {
+            "node_type": "var",
+            "index": 0
+          },
+          "right": {
+            "node_type": "var",
+            "index": 5
+          }
+        },
+        "right": {
+          "node_type": "op",
+          "op": "add",
+          "left": {
+            "node_type": "var",
+            "index": 4
+          },
+          "right": {
+            "node_type": "var",
+            "index": 6
+          }
+        }
+      },
+      "right": {
+        "node_type": "op",
+        "op": "mod",
+        "left": {
+          "node_type": "op",
+          "op": "mul",
+          "left": {
+            "node_type": "var",
+            "index": 1
+          },
+          "right": {
+            "node_type": "var",
+            "index": 7
+          }
+        },
+        "right": {
+          "node_type": "op",
+          "op": "mod",
+          "left": {
+            "node_type": "var",
+            "index": 2
+          },
+          "right": {
+            "node_type": "var",
+            "index": 3
+          }
+        }
+      }
+    },
+    "right": {
+      "node_type": "op",
+      "op": "mod",
+      "left": {
+        "node_type": "op",
+        "op": "mul",
+        "left": {
+          "node_type": "op",
+          "op": "mod",
+          "left": {
+            "node_type": "const",
+            "value": -0.6127824783325195
+          },
+          "right": {
+            "node_type": "const",
+            "value": -1.1679794788360596
+          }
+        },
+        "right": {
+          "node_type": "op",
+          "op": "mul",
+          "left": {
+            "node_type": "var",
+            "index": 7
+          },
+          "right": {
+            "node_type": "const",
+            "value": -0.8345301151275635
+          }
+        }
+      },
+      "right": {
+        "node_type": "op",
+        "op": "mod",
+        "left": {
+          "node_type": "op",
+          "op": "mod",
+          "left": {
+            "node_type": "const",
+            "value": 0.13326597213745117
+          },
+          "right": {
+            "node_type": "var",
+            "index": 6
+          }
+        },
+        "right": {
+          "node_type": "op",
+          "op": "add",
+          "left": {
+            "node_type": "const",
+            "value": 0.8224191665649414
+          },
+          "right": {
+            "node_type": "var",
+            "index": 1
+          }
+        }
+      }
+    }
+  }
+}

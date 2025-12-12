@@ -1,0 +1,54 @@
+{
+  "num_params": 10,
+  "root": {
+    "node_type": "op",
+    "op": "add",
+    "left": {
+      "node_type": "op",
+      "op": "mul",
+      "left": {
+        "node_type": "op",
+        "op": "add",
+        "left": { "node_type": "var", "index": 0 },
+        "right": { "node_type": "var", "index": 1 }
+      },
+      "right": {
+        "node_type": "op",
+        "op": "sub",
+        "left": { "node_type": "var", "index": 2 },
+        "right": { "node_type": "var", "index": 3 }
+      }
+    },
+    "right": {
+      "node_type": "op",
+      "op": "add",
+      "left": {
+        "node_type": "op",
+        "op": "mod",
+        "left": { "node_type": "var", "index": 4 },
+        "right": {
+          "node_type": "op",
+          "op": "add",
+          "left": { "node_type": "const", "value": 1.0 },
+          "right": { "node_type": "var", "index": 5 }
+        }
+      },
+      "right": {
+        "node_type": "op",
+        "op": "mul",
+        "left": { "node_type": "var", "index": 6 },
+        "right": {
+          "node_type": "op",
+          "op": "add",
+          "left": { "node_type": "var", "index": 7 },
+          "right": {
+            "node_type": "op",
+            "op": "add",
+            "left": { "node_type": "var", "index": 8 },
+            "right": { "node_type": "var", "index": 9 }
+          }
+        }
+      }
+    }
+  }
+}
